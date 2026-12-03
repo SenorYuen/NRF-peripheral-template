@@ -1,0 +1,9 @@
+/zephyr
+/sysbuild
+/dkb_slave
+/dka_master
+/build_master
+/boards
+/.vscode
+
+.DS_Store

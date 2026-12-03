@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Application Kconfig. Include Zephyr's Kconfig tree before defining
+# application-specific symbols.
+#
+# Arduino equivalent: #define APP_I2C_TOUR 1 at the top of the sketch,
+# except these are resolved at build time (change => rebuild).
+
+source "Kconfig.zephyr"
+
+# =============================================================================
+# SPI role selection
+#
+# This choice is the single switch that determines which firmware image
+# to build.  Select MASTER for DK A (drives clock, initiates transactions)
+# or SLAVE for DK B (waits for master, responds with sensor-like data).
+#
+# Build commands:
+#   DK A:  west build -b nrf54lm20dk/nrf54lm20b/cpuapp -d build_dka \
+#              -- -DEXTRA_CONF_FILE=prj_spi_master.conf
+#
+#   DK B:  west build -b nrf54lm20dk/nrf54lm20b/cpuapp -d build_dkb \
+#              -- -DEXTRA_CONF_FILE=prj_spi_slave.conf \
+#                 -DEXTRA_DTC_OVERLAY_FILE=boards/spi_role_slave.overlay
+#
+# See README.md → "Build modes" for the full two-DK setup guide.
+# =============================================================================
+
+choice APP_SPI_ROLE
+	prompt "SPI role for this DK"
+	default APP_SPI_ROLE_MASTER
+	help
+	  Selects whether this firmware image acts as the SPI master (DK A)
+	  or the SPI slave (DK B).  Only one role is compiled into each image.
+
+config APP_SPI_ROLE_MASTER
+	bool "SPI master (DK A)"
+	help
+	  nRF54LM20 is the SPI master.  It generates SCLK, drives MOSI and
+	  CS, and reads MISO.  The MAX30101 I2C sensor loop also runs.
+	  Uses SPIM22 (spi22 DT node, pinctrl: MOSI=P1.04, MISO=P1.05,
+	  SCK=P1.06, CS=P1.07).  Reads READY on P1.03 (input).
+
+config APP_SPI_ROLE_SLAVE
+	bool "SPI slave (DK B)"
+	select SPI_SLAVE
+	help
+	  nRF54LM20 is the SPI slave.  It waits for the master to assert CS
+	  and clock, then simultaneously sends a response frame.
+	  Uses SPIS22 (spis22 DT node — enable with the spi_role_slave.overlay).
+	  Drives READY on P1.03 (output) to signal the master.
+	  The I2C sensor loop is skipped on the slave image.
+
+endchoice
+
+# =============================================================================
+# I2C sensor options (master only)
+# =============================================================================
+
+config APP_I2C_TOUR
+	bool "Dump PART_ID / REV_ID over raw I2C at boot"
+	depends on APP_SPI_ROLE_MASTER
+	default APP_SPI_ROLE_MASTER
+	help
+	  Talk to the MAX30101 with i2c_reg_read_byte_dt() before the streaming
+	  loop. This is the closest analogue to Arduino Wire.beginTransmission
+	  / Wire.requestFrom, and is here so you can see the bus API that a
+	  real Zephyr driver uses internally.
+	  Only meaningful on the master image (DK A).
+
+config APP_SAMPLE_PERIOD_MS
+	int "Milliseconds between logged samples (master only)"
+	depends on APP_SPI_ROLE_MASTER
+	default 40
+	range 10 1000
+	help
+	  The overlay configures the MAX3010x for 100 Hz with 4-sample averaging
+	  (25 Hz effective). 40 ms matches that rate so the FIFO does not
+	  silently overflow while we poll.

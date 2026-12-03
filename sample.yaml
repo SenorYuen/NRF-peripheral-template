@@ -1,0 +1,23 @@
+sample:
+  name: MAX3010x I2C + SPI two-DK demo
+  description: >
+    DK A reads a MAX30101/MAX30102 over I2C and acts as SPI master.
+    DK B acts as SPI slave. Both images build from the same source tree.
+common:
+  tags:
+    - i2c
+    - spi
+    - sensor
+    - rtt
+  platform_allow:
+    - nrf54lm20dk/nrf54lm20b/cpuapp
+    - nrf54lm20dk/nrf54lm20a/cpuapp
+tests:
+  sample.max3010x.master:
+    extra_args: EXTRA_CONF_FILE=prj_spi_master.conf
+    build_only: true
+  sample.max3010x.slave:
+    extra_args: >
+      EXTRA_CONF_FILE=prj_spi_slave.conf
+      EXTRA_DTC_OVERLAY_FILE=boards/spi_role_slave.overlay
+    build_only: true
