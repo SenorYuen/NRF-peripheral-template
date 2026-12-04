@@ -92,12 +92,11 @@ static const struct spi_config slave_cfg = {
  * This mirrors exactly what the ESP32 firmware did with:
  *   pinMode(PIN_READY, OUTPUT);
  *   digitalWrite(PIN_READY, HIGH);  // just before spi_slave_transmit()
+ *
+ * Pin is defined in the board overlay via the `spi-ready` alias.
  * ========================================================================= */
-static const struct gpio_dt_spec ready_pin = {
-	.port     = DEVICE_DT_GET(DT_NODELABEL(gpio1)),
-	.pin      = 3,         /* P1.03 on the DK P2 header */
-	.dt_flags = GPIO_ACTIVE_HIGH,
-};
+static const struct gpio_dt_spec ready_pin =
+	GPIO_DT_SPEC_GET(DT_ALIAS(spi_ready), gpios);
 
 /* =========================================================================
  * Buffers — 4-byte aligned for SPIS DMA (same constraint as SPIM / ESP32)

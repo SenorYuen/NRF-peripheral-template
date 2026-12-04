@@ -80,17 +80,15 @@ static const struct spi_dt_spec esp32 = SPI_DT_SPEC_GET(
  * this line goes HIGH; otherwise the slave DMA is not yet armed and the
  * first transaction produces all-zeros on MISO.
  *
- * We construct the gpio_dt_spec manually here (rather than using
- * GPIO_DT_SPEC_GET) so the board overlay stays minimal and readable.
+ * The pin is defined via the `spi-ready` alias in the board overlay so
+ * changing boards only requires editing the overlay — no C changes.
  *
- * In a shipping product you would add a custom YAML binding and express
- * this as a `ready-gpios` property directly on the esp32_slave DT node.
+ * nRF54LM20 DK : P1.03  (boards/nrf54lm20dk_*.overlay)
+ * nRF54L15 DK  : P1.09  (boards/nrf54l15dk_*.overlay)
+ * Custom PCB   : whatever pin you wire, set in your board overlay
  * ========================================================================= */
-static const struct gpio_dt_spec ready_pin = {
-	.port     = DEVICE_DT_GET(DT_NODELABEL(gpio1)),
-	.pin      = 3,         /* P1.03 on the DK P2 header */
-	.dt_flags = GPIO_ACTIVE_HIGH,
-};
+static const struct gpio_dt_spec ready_pin =
+	GPIO_DT_SPEC_GET(DT_ALIAS(spi_ready), gpios);
 
 /* =========================================================================
  * Buffers

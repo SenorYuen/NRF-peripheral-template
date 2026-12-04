@@ -71,12 +71,17 @@ stops and tells you.
 
 | Item | Qty | Notes |
 | --- | --- | --- |
-| nRF54LM20 DK (PCA10184) | **2** | One per role. Both use IMCU USB for flashing and RTT. |
+| nRF54LM20 DK (PCA10184) **or** nRF54L15 DK | **2** | One per role. Both use IMCU USB for flashing and RTT. Mix-and-match is fine — the boards are 1.8 V I/O and wire directly to each other. |
 | MAX30101 or MAX30102 module | 1 | Wired to DK A only. I2C address `0x57`. Prefer a **1.8 V** module. |
 | Dupont wires | ~15 | DKs are not Arduino-header compatible — use the P2 labelled pads. |
 
-> **Voltage:** Both DKs run at **1.8 V I/O** on the P2 header. No level
-> shifter is needed. The two DKs wire directly to each other.
+> **Voltage:** All DK variants run at **1.8 V I/O** on the P2 header. No level
+> shifter is needed. Any two nRF54 DKs wire directly to each other.
+
+> **nRF54L15 users:** Pin numbers on the DK header differ from the nRF54LM20
+> (the L15 DK reserves some P1 pins for its console UART and buttons).
+> A ready-to-use overlay is provided. See the
+> [full pin comparison →](docs/wiring-nrf54lm20dk.md#3-nrf54l15-dk-pin-mapping)
 
 ---
 
@@ -97,7 +102,9 @@ Do **not** apply 3.3 V pull-ups to SDA/SCL. The DK defaults to 1.8 V I/O.
 
 ### SPI — DK A (master) to DK B (slave)
 
-Wire the two DKs **directly** — same pin numbers on both sides, same 1.8 V rail.
+Wire the two DKs **directly** — same 1.8 V rail, no level shifter needed.
+
+**nRF54LM20 DK:**
 
 | Signal | DK A P2 (master) | DK B P2 (slave) | Direction |
 | --- | --- | --- | --- |
@@ -106,6 +113,17 @@ Wire the two DKs **directly** — same pin numbers on both sides, same 1.8 V rai
 | SCK  | **P1.06** | **P1.06** | A → B |
 | CS   | **P1.07** | **P1.07** | A → B |
 | READY| **P1.03** (input) | **P1.03** (output) | B → A |
+| GND  | P7 pin 2 | P7 pin 2 | tie together |
+
+**nRF54L15 DK** (different pins — see [full comparison](docs/wiring-nrf54lm20dk.md#3-nrf54l15-dk-pin-mapping)):
+
+| Signal | DK A P2 (master) | DK B P2 (slave) | Direction |
+| --- | --- | --- | --- |
+| MOSI | **P1.06** | **P1.06** | A → B |
+| MISO | **P1.07** | **P1.07** | B → A |
+| SCK  | **P1.11** | **P1.11** | A → B |
+| CS   | **P1.10** | **P1.10** | A → B |
+| READY| **P1.09** (input) | **P1.09** (output) | B → A |
 | GND  | P7 pin 2 | P7 pin 2 | tie together |
 
 > **READY** is the only pin that changes *direction* between the two DKs.
