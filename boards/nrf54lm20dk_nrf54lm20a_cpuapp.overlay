@@ -1,0 +1,116 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Board overlay for nRF54LM20 DK (nrf54lm20a/cpuapp) — older SDK target.
+ * Identical pinout to the nrf54lm20b overlay.
+ *
+ * See boards/nrf54lm20dk_nrf54lm20b_cpuapp.overlay for full comments.
+ * See docs/wiring-nrf54lm20dk.md for the physical wiring tables.
+ */
+
+#include <zephyr/dt-bindings/gpio/gpio.h>
+#include <zephyr/dt-bindings/pinctrl/nrf-pinctrl.h>
+
+&pinctrl {
+
+	/* --- I2C21 --------------------------------------------------------- */
+	i2c21_default: i2c21_default {
+		group1 {
+			psels = <NRF_PSEL(TWIM_SDA, 1, 12)>,
+				<NRF_PSEL(TWIM_SCL, 1, 13)>;
+		};
+	};
+
+	i2c21_sleep: i2c21_sleep {
+		group1 {
+			psels = <NRF_PSEL(TWIM_SDA, 1, 12)>,
+				<NRF_PSEL(TWIM_SCL, 1, 13)>;
+			low-power-enable;
+		};
+	};
+
+	/* --- SPIM22 (DK A master) / SPIS22 (DK B slave) — same physical pins */
+	spi22_default: spi22_default {
+		group1 {
+			psels = <NRF_PSEL(SPIM_MOSI, 1, 4)>,
+				<NRF_PSEL(SPIM_MISO, 1, 5)>,
+				<NRF_PSEL(SPIM_SCK,  1, 6)>;
+		};
+	};
+
+	spi22_sleep: spi22_sleep {
+		group1 {
+			psels = <NRF_PSEL(SPIM_MOSI, 1, 4)>,
+				<NRF_PSEL(SPIM_MISO, 1, 5)>,
+				<NRF_PSEL(SPIM_SCK,  1, 6)>;
+			low-power-enable;
+		};
+	};
+
+	spis22_default: spis22_default {
+		group1 {
+			psels = <NRF_PSEL(SPIS_MOSI, 1, 4)>,
+				<NRF_PSEL(SPIS_MISO, 1, 5)>,
+				<NRF_PSEL(SPIS_SCK,  1, 6)>,
+				<NRF_PSEL(SPIS_CSN,  1, 7)>;
+		};
+	};
+
+	spis22_sleep: spis22_sleep {
+		group1 {
+			psels = <NRF_PSEL(SPIS_MOSI, 1, 4)>,
+				<NRF_PSEL(SPIS_MISO, 1, 5)>,
+				<NRF_PSEL(SPIS_SCK,  1, 6)>,
+				<NRF_PSEL(SPIS_CSN,  1, 7)>;
+			low-power-enable;
+		};
+	};
+};
+
+/ {
+	spi_handshake {
+		compatible = "gpio-keys";
+		spi_ready: spi_ready {
+			gpios = <&gpio1 3 GPIO_ACTIVE_HIGH>; /* P1.03 */
+			label = "SPI READY handshake";
+		};
+	};
+
+	aliases {
+		heart-rate-sensor = &max30101;
+		spi-ready = &spi_ready;
+	};
+};
+
+&i2c21 {
+	status = "okay";
+	pinctrl-0 = <&i2c21_default>;
+	pinctrl-1 = <&i2c21_sleep>;
+	pinctrl-names = "default", "sleep";
+
+	max30101: max30101@57 {
+		compatible = "maxim,max30101";
+		reg = <0x57>;
+		status = "okay";
+		acq-mode = "spo2";
+		smp-ave = <4>;
+		smp-sr = <100>;
+		led-pw = <411>;
+		led-pa = [18 18 18];
+		fifo-rollover-en;
+	};
+};
+
+&spi22 {
+	status = "okay";
+	pinctrl-0 = <&spi22_default>;
+	pinctrl-1 = <&spi22_sleep>;
+	pinctrl-names = "default", "sleep";
+	cs-gpios = <&gpio1 7 GPIO_ACTIVE_LOW>;
+
+	esp32_slave: esp32_slave@0 {
+		compatible = "vnd,spi-device";
+		reg = <0>;
+		spi-max-frequency = <1000000>;
+	};
+};

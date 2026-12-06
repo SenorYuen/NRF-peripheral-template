@@ -1,0 +1,45 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Extra DT overlay — DK B (SPI slave role)
+ *
+ * Applied automatically when -DSPI_ROLE=slave is passed to CMake.
+ *
+ * The nRF54LM20 has no separate spis22 node.  The same spi22 peripheral
+ * block supports both SPIM and SPIS by changing its `compatible` string:
+ *
+ *   "nordic,nrf-spim"  →  SPIM driver (master, generates clock)
+ *   "nordic,nrf-spis"  →  SPIS driver (slave, clock driven by master)
+ *
+ * This overlay overrides the spi22 node from the base overlay to:
+ *   1. Switch compatible to "nordic,nrf-spis"
+ *   2. Remove cs-gpios (SPIS manages CS via SPIS_CSN in pinctrl)
+ *   3. Remove the esp32_slave child device (not applicable for a slave)
+ *   4. Swap pinctrl to the SPIS-flavoured group (SPIS_MOSI/MISO/SCK/CSN)
+ *   5. Add def-char (byte sent on MISO when no TX buffer is queued)
+ */
+
+&spi22 {
+	compatible = "nordic,nrf-spis";
+	status = "okay";
+
+	/* Remove SPIM-only properties.
+	 * Both rx-delay-supported and rx-delay are valid for nordic,nrf-spim
+	 * but are NOT declared in nordic,nrf-spis.yaml — delete both when
+	 * switching compatible to avoid a devicetree validation error.       */
+	/delete-property/ rx-delay-supported;
+	/delete-property/ rx-delay;
+	/delete-property/ cs-gpios;
+	/delete-node/ esp32_slave;
+
+	/* Switch to the SPIS pinctrl group defined in the base overlay.
+	 * SPIS_CSN (P1.07) is included in the pinctrl — unlike SPIM where
+	 * CS is a separate gpio managed by cs-gpios.                       */
+	pinctrl-0 = <&spis22_default>;
+	pinctrl-1 = <&spis22_sleep>;
+	pinctrl-names = "default", "sleep";
+
+	/* Byte clocked out on MISO when spi_transceive() has not yet
+	 * queued a TX buffer.  0x00 is a safe default.                     */
+	def-char = <0x00>;
+};

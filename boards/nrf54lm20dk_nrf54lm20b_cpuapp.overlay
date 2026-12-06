@@ -1,0 +1,190 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Board overlay for nRF54LM20 DK (nrf54lm20b/cpuapp).
+ *
+ * Peripherals configured here:
+ *
+ *   I2C21 (TWIM21) — MAX30101/MAX30102 pulse-ox sensor
+ *     SDA = P1.12,  SCL = P1.13,  INT = P1.14 (optional)
+ *
+ *   SPI22 (SPIM22) — ESP32-C3 Supermini SPI slave
+ *     MOSI = P1.04,  MISO = P1.05,  SCK = P1.06,  CS = P1.07
+ *     READY (GPIO input from ESP32 GPIO3) = P1.03
+ *
+ * See docs/wiring-nrf54lm20dk.md for the full wiring tables including
+ * the required 1.8 V <-> 3.3 V level shifter for SPI.
+ */
+
+#include <zephyr/dt-bindings/gpio/gpio.h>
+#include <zephyr/dt-bindings/pinctrl/nrf-pinctrl.h>
+
+/* =========================================================================
+ * Pin-control entries
+ *
+ * Each peripheral needs a "default" state (active) and a "sleep" state
+ * (low-power, pulled to a defined level so the bus does not float during
+ * System OFF or deep sleep).
+ *
+ * The same pattern used below for I2C is repeated for SPI.  Arduino
+ * has no equivalent concept; the ESP32 Arduino core configures pins
+ * automatically in SPI.begin() and never releases them.
+ * ========================================================================= */
+&pinctrl {
+
+	/* --- I2C21 (TWIM21) ------------------------------------------------ */
+	i2c21_default: i2c21_default {
+		group1 {
+			psels = <NRF_PSEL(TWIM_SDA, 1, 12)>,
+				<NRF_PSEL(TWIM_SCL, 1, 13)>;
+		};
+	};
+
+	i2c21_sleep: i2c21_sleep {
+		group1 {
+			psels = <NRF_PSEL(TWIM_SDA, 1, 12)>,
+				<NRF_PSEL(TWIM_SCL, 1, 13)>;
+			low-power-enable;
+		};
+	};
+
+	/* --- SPI22 / SPIS22 (same physical pins, different peripheral mode) --
+	 *
+	 * Pin assignments (all on port 1, P2 header):
+	 *   MOSI  P1.04  — DK A: SPIM output  / DK B: SPIS input
+	 *   MISO  P1.05  — DK A: SPIM input   / DK B: SPIS output
+	 *   SCK   P1.06  — DK A: SPIM output  / DK B: SPIS input
+	 *   CS    P1.07  — DK A: cs-gpio (SPIM manages) / DK B: SPIS_CSN input
+	 *
+	 * Both pinctrl groups are defined here so the base overlay works for
+	 * either build mode.  The spi_role_slave.overlay selects the SPIS
+	 * group by referencing spis22_default / spis22_sleep, while this base
+	 * overlay's &spi22 node references spi22_default / spi22_sleep.
+	 *
+	 * READY (P1.03) is a plain GPIO, configured in C (spi_tour.c /
+	 * spi_slave.c).  It is an INPUT on DK A and an OUTPUT on DK B.
+	 * ------------------------------------------------------------------ */
+
+	/* SPIM22 pinctrl — used by DK A (master) */
+	spi22_default: spi22_default {
+		group1 {
+			psels = <NRF_PSEL(SPIM_MOSI, 1, 4)>,
+				<NRF_PSEL(SPIM_MISO, 1, 5)>,
+				<NRF_PSEL(SPIM_SCK,  1, 6)>;
+		};
+	};
+
+	spi22_sleep: spi22_sleep {
+		group1 {
+			psels = <NRF_PSEL(SPIM_MOSI, 1, 4)>,
+				<NRF_PSEL(SPIM_MISO, 1, 5)>,
+				<NRF_PSEL(SPIM_SCK,  1, 6)>;
+			low-power-enable;
+		};
+	};
+
+	/* SPIS22 pinctrl — used by DK B (slave) via spi_role_slave.overlay.
+	 *
+	 * Note the psel names change: SPIS_MOSI / SPIS_MISO / SPIS_SCK /
+	 * SPIS_CSN.  SPIS_CSN (chip-select-not) is included here because
+	 * the SPIS hardware manages CS internally — unlike SPIM which uses
+	 * the cs-gpios DT property.
+	 */
+	spis22_default: spis22_default {
+		group1 {
+			psels = <NRF_PSEL(SPIS_MOSI, 1, 4)>,
+				<NRF_PSEL(SPIS_MISO, 1, 5)>,
+				<NRF_PSEL(SPIS_SCK,  1, 6)>,
+				<NRF_PSEL(SPIS_CSN,  1, 7)>;
+		};
+	};
+
+	spis22_sleep: spis22_sleep {
+		group1 {
+			psels = <NRF_PSEL(SPIS_MOSI, 1, 4)>,
+				<NRF_PSEL(SPIS_MISO, 1, 5)>,
+				<NRF_PSEL(SPIS_SCK,  1, 6)>,
+				<NRF_PSEL(SPIS_CSN,  1, 7)>;
+			low-power-enable;
+		};
+	};
+};
+
+/* =========================================================================
+ * Aliases and standalone GPIO nodes
+ *
+ * spi-ready: the READY handshake GPIO used by spi_tour.c (input on DK A)
+ * and spi_slave.c (output on DK B).  Defining it here rather than
+ * hardcoding the pin number in C means changing boards only requires
+ * editing the overlay — no C file changes.
+ *
+ * To port to a different board (e.g. nRF54L15), create a new overlay and
+ * point spi-ready at whatever pin you have free.
+ * ========================================================================= */
+/ {
+	spi_handshake {
+		compatible = "gpio-keys";
+		spi_ready: spi_ready {
+			gpios = <&gpio1 3 GPIO_ACTIVE_HIGH>; /* P1.03 */
+			label = "SPI READY handshake";
+		};
+	};
+
+	aliases {
+		heart-rate-sensor = &max30101;
+		spi-ready = &spi_ready;
+	};
+};
+
+/* =========================================================================
+ * I2C21 — MAX30101 / MAX30102
+ * ========================================================================= */
+&i2c21 {
+	status = "okay";
+	pinctrl-0 = <&i2c21_default>;
+	pinctrl-1 = <&i2c21_sleep>;
+	pinctrl-names = "default", "sleep";
+
+	max30101: max30101@57 {
+		compatible = "maxim,max30101";
+		reg = <0x57>;
+		status = "okay";
+		acq-mode = "spo2";
+		smp-ave = <4>;
+		smp-sr = <100>;
+		led-pw = <411>;
+		led-pa = [18 18 18];
+		fifo-rollover-en;
+	};
+};
+
+/* =========================================================================
+ * SPI22 — ESP32-C3 Supermini SPI slave
+ *
+ * cs-gpios: the SPIM hardware asserts P1.07 low before each transaction
+ *           and releases it high after, without any C code involved.
+ *           GPIO_ACTIVE_LOW matches the ESP32 firmware (CS is active-low
+ *           SPI convention).
+ *
+ * esp32_slave@0: child node representing the device on CS0.
+ *   reg = <0>  means "first chip-select" (index into cs-gpios).
+ *   spi-max-frequency: start at 1 MHz.  The ESP32 is a slave and does
+ *   not generate SCLK, so it can tolerate most rates; 1 MHz is a safe
+ *   starting point across breadboard wires and a level shifter.
+ *   Once verified, try 4 MHz.
+ * ========================================================================= */
+&spi22 {
+	status = "okay";
+	pinctrl-0 = <&spi22_default>;
+	pinctrl-1 = <&spi22_sleep>;
+	pinctrl-names = "default", "sleep";
+
+	/* P1.07 drives the ESP32 CS (GPIO5), active-low */
+	cs-gpios = <&gpio1 7 GPIO_ACTIVE_LOW>;
+
+	esp32_slave: esp32_slave@0 {
+		compatible = "vnd,spi-device";
+		reg = <0>;
+		spi-max-frequency = <1000000>; /* 1 MHz — conservative start */
+	};
+};
